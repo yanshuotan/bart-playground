@@ -93,16 +93,16 @@ This gave the same draws but ran slower on 20 threads, so PG-opt uses one core.
 \begin{table}[ht]
 \centering
 \small
-\begin{tabular}{lccccc}
+\begin{tabular}{lcccc}
 \toprule
- & Default (ms) & Default+PT & MTMH & MTMH+PT & PG-opt \\
+ & Default+PT & MTMH & MTMH+PT & PG-opt \\
 \midrule
-Abalone & 6.5 & 3.8 & 5.0 & 12.6 & 9.7 \\
-SeoulBike & 9.4 & 5.6 & 5.1 & 21.3 & 15.6 \\
-Friedman & 5.4 & 4.8 & 4.4 & 17.2 & 9.4 \\
+Abalone & 3.8 & 5.0 & 12.6 & 9.7 \\
+SeoulBike & 5.6 & 5.1 & 21.3 & 15.6 \\
+Friedman & 4.8 & 4.4 & 17.2 & 9.4 \\
 \bottomrule
 \end{tabular}
-\caption{Time per iteration of run 0, relative to Default. The first column is Default's time per iteration in milliseconds.}
+\caption{Time per iteration of run 0, relative to Default.}
 \label{tab:cost}
 \end{table}
 
