@@ -38,6 +38,7 @@ def window_stats(post: np.ndarray, sig: np.ndarray, run: int, inputs, args) -> d
     worst = cmp.worst_direction_summary(post, args.ridge_fraction)
     return {**cmp.full_draw_rhat(post), **cmp.chain_geometry(post),
             "worst_lambda_max": worst["lambda_max"], "rmse": rmse,
+            "relative_rmse": rmse / baseline["naive_rmse"],
             "relative_crps": crps / baseline["climatology_crps"]}
 
 
