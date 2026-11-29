@@ -39,7 +39,8 @@ PG = ("pg", "pg_opt")
 NAMES = {"default": "Default", "default_pt": "Default+PT", "mtmh": "MTMH", "mtmh_pt": "MTMH+PT",
          "pg": "PG", "pg_opt": "PG-opt"}
 COLORS = {"default": "#1b9e77", "pg": "#7570b3", "pg_opt": "#000000"}
-DATASETS = ("fixed100_Abalone", "fixed100_SeoulBike", "fixed100_Friedman")
+DATASETS = ("fixed100_Abalone", "fixed100_SeoulBike", "fixed100_Friedman", "fixed100_Kin8nm",
+            "fixed100_Airfoil")
 
 
 def stored(store: Path, dataset: str, run: int, method: str, kind: str) -> np.ndarray:
@@ -112,7 +113,11 @@ def timing_row(args, dataset: str, run: int) -> dict:
 
 
 def sigma2_figure(args, path: Path):
-    fig, axes = plt.subplots(1, len(DATASETS), figsize=(4.2 * len(DATASETS), 2.9), squeeze=False)
+    ncols = 3
+    nrows = -(-len(DATASETS) // ncols)
+    fig, axes = plt.subplots(nrows, ncols, figsize=(4.2 * ncols, 2.9 * nrows), squeeze=False)
+    for ax in axes.ravel()[len(DATASETS):]:
+        ax.set_visible(False)
     edges = np.unique(np.geomspace(1, 10_000, 40).astype(int))
     centers = [np.sqrt(a * b) for a, b in zip(edges[:-1], edges[1:])]
     for ax, dataset in zip(axes.ravel(), DATASETS):
@@ -131,7 +136,8 @@ def sigma2_figure(args, path: Path):
         ax.set_title(dataset.replace("fixed100_", ""), fontsize=9)
         ax.tick_params(labelsize=7)
         ax.set_xlabel("iteration (log scale)", fontsize=8)
-    axes[0, 0].set_ylabel(r"$\sigma^2\times10^{3}$, mean of 4 chains, run 0", fontsize=8)
+    for row in axes:
+        row[0].set_ylabel(r"$\sigma^2\times10^{3}$, mean of 4 chains, run 0", fontsize=8)
     axes[0, 0].legend(fontsize=7, frameon=False)
     fig.tight_layout()
     fig.savefig(path, dpi=args.dpi)

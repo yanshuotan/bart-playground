@@ -19,12 +19,15 @@ Particle Gibbs (PG) replaces the local tree moves of BART by a conditional SMC r
 Our PG implementation used the bootstrap proposal of Lakshminarayanan, Roy, and Teh (2015), which draws each node decision from the prior.
 We added the one-step optimal proposal of their 2013 paper, which draws each decision from its conditional given the data.
 We call the new sampler PG-opt.
-We ran it on Abalone, SeoulBike, and Friedman with the paper's protocol: 5 runs, 4 chains, $10^4$ iterations, 100 trees, $C=10$ particles.
+We ran it on Abalone, SeoulBike, Friedman, Kin8nm, and Airfoil with the paper's protocol: 5 runs, 4 chains, $10^4$ iterations, 100 trees, $C=10$ particles.
 On Abalone, PG-opt mixes better than every method in the paper.
 On Friedman, it mixes as well as MTMH+PT.
 On SeoulBike, its noise variance comes closest to the long Default run, but its chains still disagree.
-It costs 9 to 16 times Default per iteration.
-At equal wall time, PG-opt still mixes best on Abalone, ties with Default+PT on Friedman, and mixes worst on SeoulBike.
+On Kin8nm and Airfoil, it mixes better than Default and bootstrap PG but worse than both PT methods.
+It costs 5 to 17 times Default per iteration.
+At equal wall time, PG-opt still mixes best on Abalone and ties with Default+PT on Friedman.
+It mixes worst on SeoulBike.
+On Kin8nm and Airfoil, it falls behind both PT methods.
 
 \section{Method}
 
@@ -70,7 +73,7 @@ The bootstrap path gives bit-identical draws before and after the change.
 
 All runs follow the paper's protocol.
 The paper methods come from the paper store.
-Each PG run refitted Default in the same job, and these Default draws equal the paper store's in all 15 runs.
+Each PG run refitted Default in the same job, and these Default draws equal the paper store's in all 25 runs.
 The statistics use the last 70\% of each chain.
 $\hat R$ is the rank-normalised split $\hat R$ of the 100 test predictions.
 Between/within is the ratio of between-chain to within-chain spread of the prediction vector.
@@ -86,7 +89,7 @@ Default, MTMH, and PG-opt run on one core.
 The PT methods run one worker per temperature on 20 cores.
 Their times count sampling only, and tuning the temperature ladder takes about as long again.
 Table~\ref{tab:cost} gives each method's time per iteration relative to Default.
-Bootstrap PG, timed against Default in its own jobs, costs 3 to 5 times Default.
+Bootstrap PG, timed against Default in its own jobs, costs 2 to 6 times Default.
 We also computed $Z$ in parallel over variables.
 This gave the same draws but ran slower on 20 threads, so PG-opt uses one core.
 
@@ -100,6 +103,8 @@ This gave the same draws but ran slower on 20 threads, so PG-opt uses one core.
 Abalone & 3.8 & 5.0 & 12.6 & 9.7 \\
 SeoulBike & 5.6 & 5.1 & 21.3 & 15.6 \\
 Friedman & 4.8 & 4.4 & 17.2 & 9.4 \\
+Kin8nm & 4.8 & 5.8 & 17.7 & 16.8 \\
+Airfoil & 7.4 & 4.2 & 20.2 & 4.6 \\
 \bottomrule
 \end{tabular}
 \caption{Time per iteration of run 0, relative to Default.}
@@ -137,6 +142,20 @@ Friedman & Default & 10000 & 1.233 & 0.345 & 0.212 & 0.210 \\
  & MTMH+PT & 10000 & 1.028 & \textbf{0.032} & 0.209 & 0.208 \\
  & PG & 10000 & 1.107 & 0.162 & 0.211 & 0.209 \\
  & PG-opt & 10000 & \textbf{1.026} & 0.033 & 0.210 & 0.208 \\
+\midrule
+Kin8nm & Default & 10000 & 1.604 & 1.316 & 0.472 & 0.466 \\
+ & Default+PT & 10000 & 1.259 & 0.464 & 0.441 & 0.433 \\
+ & MTMH & 10000 & 1.516 & 1.022 & 0.467 & 0.463 \\
+ & MTMH+PT & 10000 & \textbf{1.231} & \textbf{0.358} & \textbf{0.427} & \textbf{0.423} \\
+ & PG & 10000 & 1.592 & 1.440 & 0.487 & 0.480 \\
+ & PG-opt & 10000 & 1.441 & 1.049 & 0.464 & 0.462 \\
+\midrule
+Airfoil & Default & 10000 & 1.298 & 0.582 & 0.499 & 0.496 \\
+ & Default+PT & 10000 & 1.064 & \textbf{0.083} & \textbf{0.481} & \textbf{0.467} \\
+ & MTMH & 10000 & 1.209 & 0.435 & 0.491 & 0.483 \\
+ & MTMH+PT & 10000 & \textbf{1.056} & \textbf{0.083} & 0.483 & 0.470 \\
+ & PG & 10000 & 1.220 & 0.408 & 0.506 & 0.496 \\
+ & PG-opt & 10000 & 1.162 & 0.326 & 0.504 & 0.497 \\
 \bottomrule
 \end{tabular}
 \caption{Equal iterations. Means over 5 runs.}
@@ -160,6 +179,19 @@ PG-opt changes 31 of 100 trees per iteration, against 13 for bootstrap PG.
 PG-opt and MTMH+PT have the lowest $\hat R$ and between/within ratio, about one fifth of bootstrap PG's.
 PG-opt changes 44 of 100 trees per iteration, against 24 for bootstrap PG.
 
+\paragraph{Kin8nm.}
+PG-opt mixes better than Default and bootstrap PG, and about as well as MTMH.
+Both PT methods mix better, and MTMH+PT has one third of PG-opt's between/within ratio.
+No sampler in Figure~\ref{fig:sigma} reaches the long Default band within $10^4$ iterations, and PG-opt comes closest.
+PG-opt changes 41 of 100 trees per iteration, against 13 for bootstrap PG.
+
+\paragraph{Airfoil.}
+PG-opt mixes better than Default, MTMH, and bootstrap PG.
+Its between/within ratio is four times that of either PT method.
+Its $\sigma^2$ trace nearly reaches the long Default band by the end of the run.
+Its relative RMSE and CRPS are close to Default's.
+PG-opt changes 29 of 100 trees per iteration, against 17 for bootstrap PG.
+
 \begin{figure}[ht]
 \centering
 \includegraphics[width=\linewidth]{pg_opt_sigma2.pdf}
@@ -176,7 +208,10 @@ On Abalone, PG-opt still mixes best, with half the between/within ratio of Defau
 On Friedman, PG-opt and Default+PT are about equal.
 On SeoulBike, PG-opt fits about 640 iterations in the budget and mixes worst.
 Default+PT is best there.
-Half the budget gives the same ranking.
+On Kin8nm and Airfoil, Default+PT mixes best.
+PG-opt mixes better than Default and MTMH on both, but worse than either PT method.
+On Airfoil it is cheap enough to fit about 2200 iterations.
+Half the budget gives the same best method on every dataset, and PG-opt keeps its place.
 The comparison favours the PT methods, whose ladder tuning is not counted and which use 20 cores.
 
 \begin{table}[ht]
@@ -203,6 +238,18 @@ Friedman & Default & 10000 & 1.233 & 0.345 & 0.212 & 0.210 \\
  & MTMH & 2259 & 1.254 & 0.350 & 0.212 & 0.210 \\
  & MTMH+PT & 580 & 1.165 & 0.210 & 0.211 & 0.210 \\
  & PG-opt & 1061 & \textbf{1.082} & \textbf{0.118} & 0.212 & 0.210 \\
+\midrule
+Kin8nm & Default & 10000 & 1.604 & 1.316 & 0.472 & 0.466 \\
+ & Default+PT & 2093 & \textbf{1.266} & \textbf{0.424} & 0.470 & 0.465 \\
+ & MTMH & 1726 & 1.619 & 1.269 & 0.481 & 0.476 \\
+ & MTMH+PT & 563 & 1.342 & 0.498 & \textbf{0.469} & \textbf{0.463} \\
+ & PG-opt & 595 & 1.513 & 1.168 & 0.472 & 0.469 \\
+\midrule
+Airfoil & Default & 10000 & 1.298 & 0.582 & 0.499 & 0.496 \\
+ & Default+PT & 1356 & \textbf{1.125} & \textbf{0.145} & \textbf{0.480} & \textbf{0.468} \\
+ & MTMH & 2359 & 1.322 & 0.572 & 0.497 & 0.493 \\
+ & MTMH+PT & 493 & 1.195 & 0.219 & 0.487 & 0.475 \\
+ & PG-opt & 2169 & 1.213 & 0.458 & 0.491 & 0.485 \\
 \bottomrule
 \end{tabular}
 \caption{Equal wall time, at the cost of $10^4$ Default iterations. Means over 5 runs.}
@@ -224,7 +271,7 @@ On the $D=7$ uniform Hypercube, two of five PG-opt chains stayed at one leaf for
 The 2013 paper resamples only when the effective sample size falls below a fraction of $C$.
 We tried this with thresholds $0.1\,C$ (with $C=10$, no resampling at all) and $0.5\,C$.
 Both fixed the Hypercube failure, with log-likelihoods of 1653 and 829 at $D=7$, against 669 for CGM.
-On the three datasets neither improved mixing.
+On Abalone, SeoulBike, and Friedman neither improved mixing.
 The between/within ratio went from 1.57 to 1.99 and 1.69 on SeoulBike, from 0.007 to 0.009 and 0.008 on Abalone, and from 0.033 to 0.043 and 0.028 on Friedman.
 Cost rose to 13 to 25 times Default.
 We therefore kept resampling after every stage.
