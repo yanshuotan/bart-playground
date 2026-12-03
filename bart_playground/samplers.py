@@ -22,6 +22,15 @@ def _resample_init_tree_leaf_vals(sampler, init_state: Parameters) -> Parameters
     return init_state
 
 
+ACCEPT_COUNT_MOVES = ("grow", "prune", "change", "swap")
+
+
+def _accept_count_column(move_key: str):
+    """Column of `move_key` in the accept counts, or None if it has none."""
+    base = move_key[len("multi_"):] if move_key.startswith("multi_") else move_key
+    return ACCEPT_COUNT_MOVES.index(base) if base in ACCEPT_COUNT_MOVES else None
+
+
 class TemperatureSchedule:
 
     def __init__(self, temp_schedule: Callable[[int], int] = lambda x: 1):
@@ -78,7 +87,39 @@ class Sampler(ABC):
         self.move_accepted_counts = {k: 0 for k in self.proposals}
 
         self.accepted_moves_logmh = [] # log MH ratios of accepted moves
-        
+
+        # Per-iteration accepted-move counts; off unless switched on.
+        self.record_accept_counts = False
+        self.accept_count_rows = []
+
+    def set_record_accept_counts(self, enabled: bool = True):
+        """Switch per-iteration accepted-move counts on or off and clear them.
+
+        When on, every `one_iter` appends one row: the number of trees whose
+        proposal was accepted in that iteration, split by move type in the
+        order of `ACCEPT_COUNT_MOVES` (an MTMH move counts under its base
+        name, e.g. multi_grow as grow). Recording draws no random numbers.
+        """
+        if enabled:
+            unknown = [k for k in self.proposals if _accept_count_column(k) is None]
+            if unknown:
+                raise ValueError(f"No accept-count column for moves {unknown}; columns are {ACCEPT_COUNT_MOVES}.")
+        self.record_accept_counts = bool(enabled)
+        self.accept_count_rows = []
+
+    def _log_accept_counts(self, accepted_moves_this_iter):
+        if not getattr(self, "record_accept_counts", False):
+            return
+        row = [0] * len(ACCEPT_COUNT_MOVES)
+        for move_key, _ in accepted_moves_this_iter:
+            row[_accept_count_column(move_key)] += 1
+        self.accept_count_rows.append(row)
+
+    def accept_counts(self) -> np.ndarray:
+        """Recorded counts as an (iteration, move type) array; see `set_record_accept_counts`."""
+        rows = getattr(self, "accept_count_rows", [])
+        return np.asarray(rows, dtype=np.int64).reshape(len(rows), len(ACCEPT_COUNT_MOVES))
+
     @property
     def data(self) -> Dataset:
         assert self._data, "Data has not been added yet."
@@ -396,6 +437,7 @@ class DefaultSampler(Sampler):
                     if return_trace:
                         iter_trace.append((k+1, move.proposed))
         self.accepted_moves_logmh.append(accepted_moves_this_iter)
+        self._log_accept_counts(accepted_moves_this_iter)
         iter_current.global_params = self.global_prior.resample_global_params(
             iter_current,
             data_y=self.data.y,
@@ -565,6 +607,7 @@ class MultiSampler(Sampler):
                     if return_trace:
                         iter_trace.append((k+1, move.proposed))
         self.accepted_moves_logmh.append(accepted_moves_this_iter)
+        self._log_accept_counts(accepted_moves_this_iter)
         iter_current.global_params = self.global_prior.resample_global_params(
             iter_current,
             data_y=self.data.y,

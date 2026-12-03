@@ -89,6 +89,15 @@ def _common_arguments(parser):
             "instead of one sequential task per chain. Same draws; raise --n-jobs to use it."
         ),
     )
+    parser.add_argument(
+        "--record-accept-counts",
+        action="store_true",
+        help=(
+            "Store, for every short-method chain, how many trees had their proposal accepted "
+            "in each iteration, by move type (cold chain for PT). Long chains never store it. "
+            "Draws are unchanged."
+        ),
+    )
     parser.add_argument("--preflight-only", action="store_true", help="Validate inputs without fitting or writing results.")
 
 
@@ -175,6 +184,7 @@ def _fit_arguments(args, X, y, dataset_tag, store_root, *, long_ndpost, long_sto
         run_long=run_long, dirichlet_prior=dirichlet_prior,
         s_alpha=float(s_alpha), parallel_methods=args.parallel_methods,
         short_methods=args.short_methods,
+        record_accept_counts=args.record_accept_counts,
     )
 
 

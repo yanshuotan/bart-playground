@@ -489,6 +489,34 @@ class BART:
         """Get effective parameters for this model instance."""
         return {"ndpost": self.ndpost, "nskip": self.nskip}
 
+    def _all_samplers(self):
+        return list(getattr(self, "chain_samplers", None) or [self.sampler])
+
+    def set_record_accept_counts(self, enabled: bool = True):
+        """Record, per iteration, how many trees had their proposal accepted.
+
+        Off by default. Counts are split by move type and read back with
+        `accept_counts` after a fit; recording leaves the draws unchanged.
+        """
+        for sampler in self._all_samplers():
+            sampler.set_record_accept_counts(enabled)
+        return self
+
+    def _clear_accept_counts(self):
+        for sampler in self._all_samplers():
+            if getattr(sampler, "record_accept_counts", False):
+                sampler.accept_count_rows = []
+
+    def accept_counts(self) -> np.ndarray:
+        """(iteration, move type) counts of accepted tree moves from the last fit.
+
+        One row per sampler iteration, burn-in included; columns follow
+        `samplers.ACCEPT_COUNT_MOVES`. For parallel tempering this is the
+        cold chain (temperature 1). Empty unless switched on with
+        `set_record_accept_counts` before the fit.
+        """
+        return self.sampler.accept_counts()
+
     def fit(self, X, y, quietly = False):
         """
         Fit the BART model.
@@ -503,6 +531,7 @@ class BART:
         self.data = data
         self.sampler.add_data(self.data)
         self.sampler.add_thresholds(self.preprocessor.thresholds)
+        self._clear_accept_counts()
         self.trace = self.sampler.run(self.ndpost + self.nskip, quietly=quietly, n_skip=self.nskip)
         self.is_fitted = True
         return self
@@ -1511,6 +1540,7 @@ class ParallelTemperingBART(BART):
         self.swap_accept_counts[:] = 0
         if self.store_swap_diagnostics:
             self.swap_diagnostics = []
+        self._clear_accept_counts()
 
         for sampler in self.chain_samplers:
             sampler.add_data(self.data)

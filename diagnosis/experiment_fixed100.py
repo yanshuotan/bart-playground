@@ -430,11 +430,15 @@ def run_short_method(
     s_alpha: float = 1.0,
     pt_n_jobs: int | None = 1,
     store_preds=True,
+    record_accept_counts: bool = False,
 ):
     """Run one of the four short methods for one chain.
 
     Each model is seeded with chain_seed alone, so running the methods as
     separate tasks gives the same draws as the sequential run_short_chain.
+    With `record_accept_counts` the result also holds `accept_counts`, the
+    number of trees whose proposal was accepted in each iteration, by move
+    type (cold chain for the tempered arms); the draws are unchanged.
     """
     common = dict(
         ndpost=ndpost,
@@ -478,8 +482,12 @@ def run_short_method(
         )
     else:
         raise ValueError(f"Unknown short method: {method}")
+    if record_accept_counts:
+        model.set_record_accept_counts(True)
     model.fit(X_train, y_train)
     result = summarize_model_outputs(model, X_test_fixed, y_test_fixed, store_preds=store_preds)
+    if record_accept_counts:
+        result["accept_counts"] = model.accept_counts()
     del model
     gc.collect()
     return {"chain_id": chain_id, "chain_seed": chain_seed, "method": method, "result": result}
@@ -522,6 +530,13 @@ def save_short_run(
                 store_root / dataset_tag / "vars_histogram"
                 / f"{dataset_tag}__run{run_id:03d}__{method}__vars_histogram.csv",
                 np.array([r[method]["vars_histogram"] for r in chain_results]),
+            )
+        if "accept_counts" in chain_results[0][method]:
+            # (chain, iteration, move type); columns are ACCEPT_COUNT_MOVES
+            _save_numeric_csv(
+                store_root / dataset_tag / "accept_counts"
+                / f"{dataset_tag}__run{run_id:03d}__{method}__accept_counts.csv",
+                np.array([r[method]["accept_counts"] for r in chain_results]),
             )
     _save_numeric_csv(store_root / dataset_tag / "subsample_X_test" / f"{dataset_tag}__run{run_id:03d}__subsample_X_test.csv", split_info["X_test_fixed"])
     _save_numeric_csv(store_root / dataset_tag / "subsample_y_test" / f"{dataset_tag}__run{run_id:03d}__subsample_y_test.csv", split_info["y_test_fixed"])
@@ -905,6 +920,7 @@ def run_fixed100_dataset(
     s_alpha: float = 1.0,
     parallel_methods: bool = False,
     short_methods=None,
+    record_accept_counts: bool = False,
 ):
     short_methods = list(METHODS_SHORT if short_methods is None else short_methods)
     unknown = [m for m in short_methods if m not in METHODS_SHORT]
@@ -1047,6 +1063,7 @@ def run_fixed100_dataset(
                 dirichlet_prior=dirichlet_prior,
                 s_alpha=s_alpha,
                 store_preds=store_preds,
+                record_accept_counts=record_accept_counts,
             )
             if parallel_methods:
                 # One task per (chain, method); regroup into the per-chain dicts save_short_run expects.
@@ -1111,6 +1128,7 @@ def run_fixed100_dataset(
                     "n_trees": n_trees,
                     "dirichlet_prior": dirichlet_prior,
                     "s_alpha": s_alpha,
+                    "record_accept_counts": record_accept_counts,
                 },
             )
             del short_results
