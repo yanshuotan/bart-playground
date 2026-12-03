@@ -714,6 +714,127 @@ class PGSampler(DefaultSampler):
             return iter_current
 
 
+class GPBlockPGSampler(PGSampler):
+    """
+    Block Particle Gibbs: each sweep splits a fresh random permutation of the
+    trees into blocks of `block_size` and redraws every block jointly by one
+    conditional SMC run (`gp_block_pg.BlockCSMC`), then draws the block's leaf
+    values jointly from their conditional. With `guide=True` the trees of the
+    block not yet built are stood in for by a Gaussian process approximation
+    of their prior (GP-guided block PG); with `guide=False` they contribute
+    nothing (plain block PG). `order="interleaved"` (no guide) builds the
+    block's trees together, breadth-first across the forest, instead of one
+    after another. Same posterior as `DefaultSampler`.
+    """
+    def __init__(
+        self,
+        prior: ComprehensivePrior,
+        generator: np.random.Generator,
+        temp_schedule=TemperatureSchedule(),
+        block_size: int = 5,
+        n_particles: int = 32,
+        guide: bool = True,
+        ess_frac: float = 0.5,
+        guide_seed: int = 271828,
+        init_trees: Optional[list[Tree]] = None,
+        order: str = "treewise",
+    ):
+        super().__init__(prior, generator, temp_schedule, n_particles=n_particles,
+                         init_trees=init_trees, proposal="optimal")
+        if order == "interleaved" and guide:
+            raise ValueError("interleaved order has no GP guide")
+        self.order = order
+        if prior.tree_prior.n_trees % block_size:
+            raise ValueError("block_size must divide the number of trees")
+        self.block_size = int(block_size)
+        self.use_guide = bool(guide)
+        self.ess_frac = float(ess_frac)
+        self.guide_seed = int(guide_seed)
+        self.guide = None
+        self._csmc = None
+        self.block_diagnostics = []
+
+    def _setup(self, var_cumsum):
+        from .gp_block_pg import BlockCSMC, build_guide
+        p = self._XB.shape[1]
+        log_s = np.full(p, -np.inf)
+        prev = 0.0
+        for v in range(p):
+            if self._thr_len[v] == 0:
+                continue
+            if len(var_cumsum) == 0:
+                log_s[v] = -np.log(p) - np.log(self._thr_len[v])
+            else:
+                mass = var_cumsum[v] - (var_cumsum[v - 1] if v else 0.0)
+                if mass > 0:
+                    log_s[v] = np.log(mass / var_cumsum[-1]) - np.log(self._thr_len[v])
+        if self.use_guide and self.guide is None:
+            self.guide = build_guide(self._XB, self._thr_len, var_cumsum, self.tree_prior.alpha,
+                                     self.tree_prior.beta, self.tree_prior.quick_decay,
+                                     seed=self.guide_seed)
+        self._csmc = BlockCSMC(self._XB, self._thr_vals, self._thr_start, self._thr_len, log_s,
+                               self.tree_prior.alpha, self.tree_prior.beta, self.tree_prior.quick_decay,
+                               guide=self.guide, n_particles=self.n_particles, ess_frac=self.ess_frac,
+                               order=self.order)
+
+    def one_iter(self, current, temp, return_trace=False):
+        from .gp_block_pg import joint_leaf_draw, tree_to_heap
+
+        iter_current = current.copy()
+        iter_trace = [(0, iter_current)]
+        sigma2_t = float(temp * iter_current.global_params["eps_sigma2"][0])
+        s_cumsum = iter_current.global_params.get("s_cumsum", None)
+        var_cumsum = np.empty(0) if s_cumsum is None else np.asarray(s_cumsum, dtype=np.float64)
+        if self._csmc is None or len(var_cumsum):
+            self._setup(var_cumsum)
+        tau = float(self.tree_prior.f_sigma2)
+        m = self.tree_prior.n_trees
+        perm = self.generator.permutation(m)
+        n_changed = 0
+        for start in range(0, m, self.block_size):
+            labels = [int(k) for k in perm[start:start + self.block_size]]
+            resid = self.data.y - iter_current.evaluate(all_except=labels)
+            old = [iter_current.trees[k] for k in labels]
+            ref = [(t.vars.astype(np.int64), t.thresholds) for t in old]
+            state, diag = self._csmc.run(resid, sigma2_t, tau, ref, self.generator)
+            leaf_vals = joint_leaf_draw(state, resid, sigma2_t, tau, self.generator)
+            changed = root_changed = 0
+            for tree, k, o in zip(state.trees, labels, old):
+                vars_, thr, n, leaf_ids = tree_to_heap(tree, self.data.X.shape[0], self._thr_vals.dtype)
+                same = (len(tree.split) == int(np.sum(o.vars >= 0))
+                        and all(h < len(o.vars) and o.vars[h] == v and o.thresholds[h] == t
+                                for h, (v, t) in tree.split.items()))
+                changed += not same
+                root_changed += not ((o.vars[0] == -1 and 0 not in tree.split)
+                                     or (0 in tree.split and o.vars[0] == tree.split[0][0]
+                                         and o.thresholds[0] == tree.split[0][1]))
+                iter_current.trees[k] = Tree(
+                    o.dataX, vars_.astype(o.vars.dtype), thr.astype(o.thresholds.dtype),
+                    np.full(len(vars_), np.nan, dtype=o.leaf_vals.dtype), n, leaf_ids, o.evals)
+            iter_current.update_leaf_vals(labels, leaf_vals.astype(old[0].leaf_vals.dtype))
+            diag["changed"] = changed
+            diag["root_changed"] = root_changed
+            self.block_diagnostics.append(diag)
+            n_changed += changed
+            self.move_selected_counts["pg"] += len(labels)
+            self.move_success_counts["pg"] += len(labels)
+            self.move_accepted_counts["pg"] += changed
+            self.reference_selected_count += int(diag["selected_ref"])
+            self.stages_count += int(diag["stages"])
+            if return_trace:
+                iter_trace.append((start + 1, iter_current.copy()))
+        self.changed_per_iter.append(n_changed)
+        iter_current.global_params = self.global_prior.resample_global_params(
+            iter_current,
+            data_y=self.data.y,
+            temp=temp,
+        )
+        if return_trace:
+            return iter_trace
+        del iter_trace
+        return iter_current
+
+
 class LogisticSampler(Sampler):
     """
     Logistic sampler for BART.
