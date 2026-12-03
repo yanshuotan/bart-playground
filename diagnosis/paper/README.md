@@ -19,6 +19,7 @@ Every configured dataset uses runs `000` through `004`.
 | `section7_costs.py` | pooling, decomposition, coverage, ESS; scalar-quantity diagnostics | `tab:default-coverage` (4.4), `tab:coverage` (7.3), ESS, chain-choice and scalar appendix tables |
 | `section7_feature_use.py` | split-use shares, inclusion probabilities and their chain agreement (`feature_use_*.csv`) | 4.4 and 7.4 text, `tab:feature-use`, `tab:feature-use-active` |
 | `section7_swap_rates.py` | adjacent-pair swap acceptance of both PT arms (`swap_rates_*.csv`) | 6 text, `tab:swap-rates` |
+| `section7_accept_counts.py` | accepted tree moves per iteration of Default and MTMH, by move type and iteration window, with rank correlations to R-hat (`accept_counts_*.csv`, `figures/accept_counts/`); needs `--record-accept-counts` runs | 7.2 text, `notes/accept_counts.tex` |
 | `section7_inclusion_figure.py` | per-chain inclusion probabilities of every predictor for one DART run | `fig:inclusion-default` (4.4), `fig:inclusion` (7.4) |
 | `long_tail_tables.py` | long and contiguous-tail Default records scored as methods (`*_tail_as_method_*.csv`) | `long`/`tail` columns of the Section 4 and 7 tables, tail rows of the appendix tables |
 | `long_tail_note.py` | contiguous-tail comparison | supporting figures and CSVs for the outline's tail analysis |
@@ -38,6 +39,7 @@ first one, so existing invocations still work.
 .\.venv\Scripts\python.exe diagnosis\paper\section4_coverage_replicates.py
 .\.venv\Scripts\python.exe diagnosis\paper\section7_swap_rates.py
 .\.venv\Scripts\python.exe diagnosis\paper\section7_methods.py
+.\.venv\Scripts\python.exe diagnosis\paper\section7_accept_counts.py
 .\.venv\Scripts\python.exe diagnosis\paper\section7_costs.py costs --long
 .\.venv\Scripts\python.exe diagnosis\paper\section7_costs.py scalar
 .\.venv\Scripts\python.exe diagnosis\paper\long_tail_tables.py
