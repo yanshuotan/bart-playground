@@ -24,6 +24,7 @@ Every configured dataset uses runs `000` through `004`.
 | `long_tail_tables.py` | long and contiguous-tail Default records scored as methods (`*_tail_as_method_*.csv`) | `long`/`tail` columns of the Section 4 and 7 tables, tail rows of the appendix tables |
 | `long_tail_note.py` | contiguous-tail comparison | supporting figures and CSVs for the outline's tail analysis |
 | `core.py` | shared loading, pointwise R-hat, between/within directions | imported, not run |
+| `section4_chain_graph.py` | pairwise prediction R-hat, input graphs, panel intersection/union, pass-fraction heatmaps (`chain_*` tables and `figures/chain_graph/`) | local diagnostic extension; not yet included in the manuscript |
 
 Three scripts take a subcommand as their first argument. Omitting it runs the
 first one, so existing invocations still work.
@@ -55,6 +56,37 @@ first one, so existing invocations still work.
 
 
 Every script accepts `--help`.
+
+Pairwise chain agreement, using every available dataset, run and one of the six
+paper records in the main store:
+
+```powershell
+.\.venv\Scripts\python.exe diagnosis\paper\section4_chain_graph.py --workers 4
+.\.venv\Scripts\python.exe diagnosis\paper\test_chain_graph.py
+```
+
+The chain-graph script limits the process tree to at most four logical CPUs and
+each numerical library to one thread per worker. It removes the first 3,000
+stored draws, as in the existing long/tail analyses. Every pair is rank-normalized
+separately using ArviZ's `method="rank"`. Default boundaries are 1.01 for agreement
+and 1.10 for severe disagreement. Being below 1.10 does not establish agreement
+at 1.01; every boundary uses a strict inequality. Raw pair/input values, per-input graphs and panel summaries are
+saved, with source metadata in `chain_graph_manifest.json` and a readable summary
+in `chain_graph_report.md`. Each run's figures compare all methods at the same
+input selected by production Default; full-panel heatmaps accompany this display.
+Per-record caches include the Default source used to choose that input.
+Use `--no-figures` to save only tables, `--datasets`/`--runs` for a subset, or
+`--no-cache` to recompute the numerical results.
+
+`chain_graph_method_summary.csv` aggregates the standard-BART settings; the DART
+extension is summarized separately in `chain_graph_dart_summary.csv`. The raw
+and dataset-level tables retain every available setting. The full study has
+21 standard-BART settings and three DART settings, with five runs each.
+
+Graph `n_groups` counts non-singleton connected components; `n_components`
+includes isolated chains. Non-clique components are flagged because a path
+between chains does not imply that every pair passes. These are prediction-space
+agreement summaries, not posterior mode counts or weights.
 
 ## Caching
 

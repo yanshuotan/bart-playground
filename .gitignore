@@ -47,3 +47,7 @@ diagnosis/**/store/
 
 # Local manuscript editing and one-off maintenance helpers.
 /.codex-local/
+
+# Local pairwise-diagnostic figures (PNG and PDF).
+/diagnosis/paper/figures/chain_graph/
+/diagnosis/paper/cache/section4_chain_graph/

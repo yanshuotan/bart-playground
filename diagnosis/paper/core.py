@@ -16,6 +16,7 @@ import json
 import os
 import pickle
 import re
+from itertools import combinations
 from pathlib import Path
 
 import arviz as az
@@ -166,6 +167,23 @@ def pointwise_rhat(draws: np.ndarray) -> np.ndarray:
     """Rank-normalized split R-hat at every test point."""
     data = xr.DataArray(draws, dims=("chain", "draw", "test_point"), name="prediction")
     return np.asarray(az.rhat(data, method="rank")["prediction"].values)
+
+
+def pairwise_pointwise_rhat(draws: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Chain pairs (zero-based) and their rank-split R-hat at every input.
+
+    Each pair is diagnosed independently, including its own rank transform.
+    The result has shape (n_pairs, n_inputs); it is not a submatrix of the
+    all-chain diagnostic. Warm-up must already have been removed.
+    """
+    draws = np.asarray(draws, dtype=float)
+    if draws.ndim != 3 or draws.shape[0] < 2 or draws.shape[1] < 4 or draws.shape[2] < 1:
+        raise ValueError(f"Need (>=2 chains, >=4 draws, >=1 inputs); got {draws.shape}")
+    if not np.isfinite(draws).all():
+        raise ValueError("Prediction draws contain non-finite values")
+    pairs = np.asarray(list(combinations(range(draws.shape[0]), 2)), dtype=int)
+    values = np.stack([pointwise_rhat(draws[[a, b]]) for a, b in pairs])
+    return pairs, values
 
 
 def summarize_rhat(values: np.ndarray) -> dict[str, float]:
